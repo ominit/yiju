@@ -7,7 +7,12 @@ const ratings = [
   [3, "Good"],
   [4, "Easy"],
 ];
-const thumbGap = 6;
+const thumbGap = 2;
+const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+const pop = [
+  { opacity: 0, transform: "scale(0.5)" },
+  { opacity: 1, transform: "none" },
+];
 
 const state = {
   queue: [],
@@ -668,6 +673,7 @@ function reveal({ silent = false } = {}) {
   const article = dom.stage.querySelector(".card");
   article?.classList.add("revealed");
   article?.removeAttribute("data-strokes-locked");
+  pad?.collapse();
   dom.stage.querySelector(".face")?.scrollTo({ top: 0 });
   renderActions();
   updateChrome();
@@ -1109,6 +1115,22 @@ function stopAudio() {
   player = null;
 }
 
+function fitted(lines) {
+  const points = lines.flat();
+  if (!points.length) return lines;
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  const [left, right] = [Math.min(...xs), Math.max(...xs)];
+  const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
+  const scale = 0.8 / Math.max(right - left, bottom - top, 0.35);
+  return lines.map((stroke) =>
+    stroke.map(([x, y]) => [
+      0.5 + (x - (left + right) / 2) * scale,
+      0.5 + (y - (top + bottom) / 2) * scale,
+    ]),
+  );
+}
+
 function drawStrokes(context, lines, size, lineWidth, color) {
   context.clearRect(0, 0, size, size);
   context.strokeStyle = color;
@@ -1139,29 +1161,52 @@ class Pad {
       role: "group",
       "aria-label": "Characters",
     });
-    this.overview = h("div", { class: "pad-overview", hidden: true });
+    this.grid = h("div", {
+      class: "pad-grid",
+      role: "group",
+      "aria-label": "All characters",
+    });
+    this.overview = h(
+      "div",
+      { class: "pad-overview", hidden: true },
+      this.grid,
+    );
     this.undoButton = this.tool("undo", "Undo stroke (Z)", () => this.undo());
     this.clearButton = this.tool("erase", "Clear", () => this.clear());
     this.nextButton = this.tool("plus", "Next character (N)", () =>
       this.advance(),
     );
-    slot.append(
-      h(
-        "div",
-        { class: "pad-surface" },
-        this.canvas,
-        h("div", { class: "pad-corner" }, this.undoButton, this.clearButton),
-        h("div", { class: "pad-corner end" }, this.nextButton),
-        this.overview,
-      ),
-      h("div", { class: "pad-row" }, this.thumbs),
+    this.slot = slot;
+    this.strip = h("div", {
+      class: "pad-strip",
+      role: "group",
+      "aria-label": "Your characters",
+    });
+    this.surface = h(
+      "div",
+      { class: "pad-surface" },
+      this.canvas,
+      h("div", { class: "pad-corner" }, this.undoButton, this.clearButton),
+      h("div", { class: "pad-corner end" }, this.nextButton),
     );
+    const hide = this.tool("down", "Hide pad", () => this.collapse());
+    hide.classList.add("pad-hide");
+    this.bar = h("div", { class: "pad-bar" }, this.thumbs, hide, this.overview);
+    slot.append(this.bar, this.surface, this.strip);
     this.width = 0;
     this.observer = new ResizeObserver(() => {
       this.paint();
       if (this.thumbs.clientWidth !== this.width) this.sync();
     });
     this.observer.observe(this.canvas);
+    this.strip.addEventListener("scroll", () => {
+      const { scrollTop, clientHeight, scrollHeight } = this.strip;
+      this.strip.classList.toggle("scrolled", scrollTop > 0);
+      this.strip.classList.toggle(
+        "end",
+        scrollTop + clientHeight >= scrollHeight - 1,
+      );
+    });
     this.observer.observe(this.thumbs);
     this.canvas.addEventListener("pointerdown", (event) => this.down(event));
     this.canvas.addEventListener("pointermove", (event) => this.move(event));
@@ -1199,7 +1244,10 @@ class Pad {
   down(event) {
     if (this.pointer !== null || event.button !== 0) return;
     event.preventDefault();
-    this.closeOverview();
+    if (this.overviewOpen) {
+      this.closeOverview();
+      return;
+    }
     this.pointer = event.pointerId;
     this.canvas.setPointerCapture(event.pointerId);
     this.strokes.push([this.point(event)]);
@@ -1260,6 +1308,112 @@ class Pad {
     this.sync();
   }
 
+  collapse() {
+    this.closeOverview();
+    const color = getComputedStyle(this.canvas).color;
+    const drawn = this.drawings
+      .map((_, index) => index)
+      .filter((index) => this.drawings[index].length);
+    this.strip.replaceChildren(
+      ...(drawn.length
+        ? drawn.map((index) => this.tile(index, color))
+        : [
+            h(
+              "button",
+              {
+                type: "button",
+                class: "pad-tile empty",
+                "aria-label": "Open handwriting pad",
+                onclick: () => this.expand(),
+              },
+              icon("edit"),
+            ),
+          ]),
+    );
+    const count = Math.max(1, drawn.length);
+    this.strip.style.setProperty("--columns", Math.min(6, Math.max(4, count)));
+    this.strip.style.setProperty("--tracks", Math.min(6, count));
+    this.strip.classList.toggle("overflowing", count > 12);
+    this.strip.classList.remove("scrolled", "end");
+    this.strip.scrollTop = 0;
+    this.slide(() => this.slot.classList.add("collapsed"));
+  }
+
+  expand(index = this.index) {
+    this.slide(() => this.slot.classList.remove("collapsed"));
+    this.select(index);
+  }
+
+  slide(change) {
+    const from = this.slot.offsetHeight;
+    const collapsing = !this.slot.classList.contains("collapsed");
+    this.sliding?.cancel();
+    this.slot.classList.remove("sliding");
+    change();
+    const to = this.slot.offsetHeight;
+    if (from === to || !moving()) return;
+    this.slot.classList.add("sliding");
+    const sliding = this.slot.animate(
+      [{ height: `${from}px` }, { height: `${to}px` }],
+      { duration: 240, easing: ease },
+    );
+    this.sliding = sliding;
+    if (collapsing) {
+      for (const part of [this.bar, this.surface])
+        part.animate(
+          [
+            { opacity: 1 },
+            { opacity: 1, offset: 0.2, easing: ease },
+            { opacity: 0, offset: 0.6 },
+            { opacity: 0 },
+          ],
+          240,
+        );
+      [...this.strip.children].forEach((tile, index) =>
+        tile.animate(
+          [
+            { opacity: 0, transform: "translateY(16px)" },
+            { opacity: 1, transform: "none" },
+          ],
+          {
+            duration: 240,
+            delay: 100 + Math.min(index, 12) * 15,
+            easing: ease,
+            fill: "backwards",
+          },
+        ),
+      );
+    }
+    sliding.finished.then(
+      () => {
+        this.slot.classList.remove("sliding");
+        this.sliding = null;
+      },
+      () => {},
+    );
+  }
+
+  tile(index, color) {
+    const canvas = h("canvas", { width: 240, height: 240 });
+    drawStrokes(
+      canvas.getContext("2d"),
+      fitted(this.drawings[index]),
+      240,
+      9,
+      color,
+    );
+    return h(
+      "button",
+      {
+        type: "button",
+        class: "pad-tile",
+        "aria-label": `Edit character ${index + 1}`,
+        onclick: () => this.expand(index),
+      },
+      canvas,
+    );
+  }
+
   paint() {
     const size = this.canvas.getBoundingClientRect().width;
     if (!size) return;
@@ -1278,7 +1432,13 @@ class Pad {
 
   thumb(index, color) {
     const canvas = h("canvas", { width: 96, height: 96 });
-    drawStrokes(canvas.getContext("2d"), this.drawings[index], 96, 3, color);
+    drawStrokes(
+      canvas.getContext("2d"),
+      fitted(this.drawings[index]),
+      96,
+      3.5,
+      color,
+    );
     return h(
       "button",
       {
@@ -1311,9 +1471,8 @@ class Pad {
       return;
     }
     const color = getComputedStyle(this.canvas).color;
-    const size = Number.parseFloat(
-      getComputedStyle(this.thumbs).getPropertyValue("--thumb-size"),
-    );
+    const style = getComputedStyle(this.thumbs);
+    const size = Number.parseFloat(style.getPropertyValue("--thumb-size"));
     const capacity = Math.max(
       2,
       Math.floor((this.width + thumbGap) / (size + thumbGap)),
@@ -1338,37 +1497,74 @@ class Pad {
             type: "button",
             class: "pad-more",
             title: "Show all characters",
-            "aria-expanded": String(!this.overview.hidden),
+            "aria-label": `Show all ${indices.length} characters`,
+            "aria-expanded": String(this.overviewOpen),
             onclick: () => this.toggleOverview(),
           },
-          `+${hidden}`,
+          icon("stack"),
+          h(
+            "span",
+            { class: "pad-count", "aria-hidden": "true" },
+            String(hidden),
+          ),
         ),
       );
     } else this.closeOverview();
+    const spare = this.width - nodes.length * (size + thumbGap) + thumbGap;
+    const shift = Math.min(
+      this.bar.clientWidth / 2 - this.thumbs.offsetLeft - this.width / 2,
+      spare / 2,
+    );
+    this.thumbs.style.translate = hidden || shift <= 0 ? "" : `${shift}px 0`;
+    this.thumbs.classList.toggle("full", hidden > 0);
     this.thumbs.replaceChildren(...nodes);
-    if (!this.overview.hidden) this.renderOverview();
+    if (this.overviewOpen) this.renderOverview();
   }
 
   renderOverview() {
     const color = getComputedStyle(this.canvas).color;
-    this.overview.replaceChildren(
-      ...this.visible().map((index) => this.thumb(index, color)),
+    const indices = this.visible();
+    this.grid.style.setProperty("--columns", Math.min(5, indices.length));
+    this.grid.replaceChildren(
+      ...indices.map((index) => this.thumb(index, color)),
     );
   }
 
+  get overviewOpen() {
+    return !this.overview.hidden && !this.closing;
+  }
+
   toggleOverview() {
-    if (this.overview.hidden) {
-      this.renderOverview();
-      this.overview.hidden = false;
-    } else this.overview.hidden = true;
+    if (this.overviewOpen) {
+      this.closeOverview();
+      return;
+    }
+    this.closing?.cancel();
+    this.closing = null;
+    this.renderOverview();
+    this.overview.hidden = false;
     this.thumbs
       .querySelector(".pad-more")
-      ?.setAttribute("aria-expanded", String(!this.overview.hidden));
+      ?.setAttribute("aria-expanded", "true");
+    if (moving()) this.overview.animate(pop, { duration: 200, easing: ease });
   }
 
   closeOverview() {
-    if (this.overview.hidden) return;
-    this.overview.hidden = true;
+    if (!this.overviewOpen) return;
+    if (moving()) {
+      const closing = this.overview.animate(pop.toReversed(), {
+        duration: 160,
+        easing: ease,
+      });
+      this.closing = closing;
+      closing.finished.then(
+        () => {
+          this.overview.hidden = true;
+          this.closing = null;
+        },
+        () => {},
+      );
+    } else this.overview.hidden = true;
     this.thumbs
       .querySelector(".pad-more")
       ?.setAttribute("aria-expanded", "false");
@@ -1377,6 +1573,10 @@ class Pad {
   destroy() {
     this.observer.disconnect();
   }
+}
+
+function moving() {
+  return !matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function onClick(event) {

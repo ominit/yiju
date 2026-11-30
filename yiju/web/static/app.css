@@ -2552,6 +2552,29 @@ body.studying {
 @media (max-width: 719px) {
   .study-bar {
     grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+
+  .study-progress {
+    display: contents;
+  }
+
+  .study-track {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    height: 3px;
+  }
+
+  .study-count {
+    grid-row: 1;
+    grid-column: 2;
+    justify-content: center;
+    font-size: 18px;
+  }
+
+  .study-done {
+    display: none;
   }
 }
 
@@ -2696,13 +2719,22 @@ main.study {
   justify-items: center;
 }
 
+@property --pinyin-drop {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 .headword .hanzi {
+  --pinyin-drop: 0.1em;
   font-size: clamp(76px, 13vw, 136px);
   line-height: 1.45;
   text-align: center;
 }
 
 .headword rt {
+  position: relative;
+  top: var(--pinyin-drop);
   font-size: max(16px, 0.2em);
 }
 
@@ -3293,21 +3325,8 @@ main.study {
 }
 
 .pad {
-  --thumb-size: 44px;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 8px;
-  padding-bottom: 8px;
-}
-
-.pad-surface {
-  position: relative;
-  width: var(--pad-size);
-  aspect-ratio: 1;
-  border: 1px solid var(--line-strong);
-  border-radius: 14px;
-  background:
+  --thumb-size: 40px;
+  --tian:
     linear-gradient(
       to right,
       transparent calc(50% - 0.5px),
@@ -3319,8 +3338,21 @@ main.study {
       transparent calc(50% - 0.5px),
       var(--grid) calc(50% - 0.5px) calc(50% + 0.5px),
       transparent calc(50% + 0.5px)
-    ),
-    var(--surface);
+    );
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+  padding-bottom: 8px;
+}
+
+.pad-surface {
+  position: relative;
+  width: var(--pad-size);
+  aspect-ratio: 1;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--tian), var(--surface);
   overflow: hidden;
 }
 
@@ -3350,52 +3382,129 @@ main.study {
   opacity: 0.35;
 }
 
-.pad-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: var(--pad-size);
-  height: var(--thumb-size);
-}
-
 .pad-corner.end {
   right: 4px;
   left: auto;
 }
 
+.pad-bar {
+  position: relative;
+  display: flex;
+  gap: 4px;
+  z-index: 3;
+  width: var(--pad-size);
+  height: var(--thumb-size);
+  will-change: transform;
+}
+
 .pad-thumbs {
   display: flex;
   flex: 1;
-  gap: 6px;
+  justify-content: center;
+  gap: 2px;
   min-width: 0;
-  height: var(--thumb-size);
   overflow: hidden;
 }
 
-.pad-thumb,
-.pad-more {
+.pad-hide {
+  display: none;
+  flex: none;
+  color: var(--muted);
+}
+
+.pad-thumbs.full {
+  justify-content: space-between;
+}
+
+.pad-strip {
+  --strip-gap: 8px;
+  --columns: 4;
+  --tracks: 4;
+  --tile: calc(
+    (var(--pad-size) - (var(--columns) - 1) * var(--strip-gap)) / var(--columns)
+  );
+  display: none;
+  grid-template-columns: repeat(var(--tracks), var(--tile));
+  justify-content: center;
+  gap: var(--strip-gap);
+  width: var(--pad-size);
+  max-height: calc(2.4 * var(--tile) + 2 * var(--strip-gap));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.pad-tile {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.pad-strip.overflowing {
+  --edge: calc(0.6 * var(--tile));
+  --fade-top: #000;
+  --fade-bottom: transparent;
+  mask-image: linear-gradient(
+    to bottom,
+    var(--fade-top),
+    #000 var(--edge),
+    #000 calc(100% - var(--edge)),
+    var(--fade-bottom)
+  );
+}
+
+.pad-strip.scrolled {
+  --fade-top: transparent;
+}
+
+.pad-strip.end {
+  --fade-bottom: #000;
+}
+
+.pad-tile canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: var(--ink);
+}
+
+.pad-thumb {
+  position: relative;
   flex: none;
   width: var(--thumb-size);
   height: var(--thumb-size);
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--ink-2);
-  transition:
-    border-color 0.15s,
-    background-color 0.15s;
+  padding: 3px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  opacity: 0.45;
+  transition: opacity 0.15s;
 }
 
-.pad-thumb:hover,
-.pad-more:hover {
-  border-color: var(--line-strong);
+.pad-thumb:hover {
+  opacity: 0.8;
 }
 
 .pad-thumb[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--ink);
+  opacity: 1;
+}
+
+.pad-thumb[aria-pressed="true"]::after {
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - 9px);
+  width: 18px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  content: "";
 }
 
 .pad-thumb canvas {
@@ -3405,31 +3514,83 @@ main.study {
 }
 
 .pad-more {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
   padding: 0;
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
 }
 
+.pad-more:hover,
 .pad-more[aria-expanded="true"] {
-  border-color: var(--line-strong);
-  background: var(--surface-3);
   color: var(--ink);
+}
+
+.pad-more .icon {
+  width: 26px;
+  height: 26px;
+}
+
+:is(.pad-thumb, .pad-more, .pad-tile):focus-visible {
+  outline: none;
+}
+
+.pad-count {
+  position: absolute;
+  top: 50%;
+  left: calc(50% + 3px);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transform: translate(-50%, -50%);
 }
 
 .pad-overview {
   position: absolute;
-  inset: auto 8px 8px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  padding: 10px;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 3;
   border: 1px solid var(--line-strong);
-  border-radius: 14px;
-  background: rgb(27 31 35 / 0.96);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
-  animation: card-in 0.14s ease-out;
+  border-radius: var(--radius);
+  background: var(--surface-3);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+  transform-origin: calc(var(--thumb-size) / 2)
+    calc(var(--thumb-size) / -2 - 6px);
+}
+
+.pad-overview::before {
+  position: absolute;
+  top: -6px;
+  left: calc(var(--thumb-size) / 2 - 6px);
+  width: 10px;
+  height: 10px;
+  border-top: 1px solid var(--line-strong);
+  border-left: 1px solid var(--line-strong);
+  border-top-left-radius: 2px;
+  background: var(--surface-3);
+  transform: rotate(45deg);
+  content: "";
+}
+
+.pad-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--columns, 5), var(--thumb-size));
+  gap: 4px;
+  max-height: calc(var(--pad-size) - 16px);
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pad-overview[hidden] {
+  display: none;
 }
 
 .study-actions {
@@ -3574,6 +3735,7 @@ main.study:has(.card.has-pad) :is(.reveal, .ratings) {
   }
 
   .card.has-pad:not(.revealed) .face {
+    justify-content: safe center;
     padding-bottom: 12px;
   }
 
@@ -3623,13 +3785,55 @@ main.study:has(.card.has-pad) :is(.reveal, .ratings) {
 
   .pad {
     padding-bottom: 0;
-    --thumb-size: 44px;
+  }
+
+  .card.revealed .pad.collapsed :is(.pad-bar, .pad-surface) {
+    display: none;
+  }
+
+  .card.revealed .pad.collapsed .pad-strip {
+    display: grid;
+  }
+
+  .pad.sliding {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  .pad.sliding > * {
+    flex: none;
+  }
+
+  .card.revealed .pad.collapsed.sliding .pad-surface {
+    display: block;
+  }
+
+  .card.revealed .pad.collapsed.sliding .pad-bar {
+    display: flex;
+  }
+
+  .card.revealed .pad.collapsed.sliding .pad-strip {
+    position: absolute;
+    bottom: 0;
+    inset-inline: 0;
+    margin-inline: auto;
+  }
+
+  .card.revealed .pad-hide {
+    display: inline-grid;
   }
 }
 
 @media (max-width: 719px) {
   .ratings {
     gap: 6px;
+  }
+
+  .pad-strip {
+    --strip-gap: 6px;
   }
 
   .rating {
@@ -4747,7 +4951,6 @@ a.check-word:hover {
   }
 
   .pad {
-    --thumb-size: 48px;
     align-content: start;
     padding: 0;
   }
