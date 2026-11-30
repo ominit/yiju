@@ -111,7 +111,9 @@ def test_started_cards_come_before_new_sentences_before_new_words(
     for value in ("酸", "苹果"):
         set_strength(connection, value, now=NOW)
     limit(connection, 100)
-    first = words(study_queue(connection, NOW))[0]
+    first = next(
+        row for row in words(study_queue(connection, NOW)) if row["word"] == "水"
+    )
     rate(connection, first, NOW, 4)
     queue = study_queue(connection, NOW + timedelta(days=1))
     fresh = [row for row in queue if not row["reviews"]]
