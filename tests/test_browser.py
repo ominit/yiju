@@ -245,6 +245,10 @@ def test_pad_keeps_its_place_and_collapses_extra_characters(
     assert thumbs.evaluate("element => element.scrollWidth <= element.clientWidth")
     page.locator(".pad-more").click()
     expect(page.locator(".pad-overview .pad-thumb")).to_have_count(13)
+    page.locator(".pad-overview").get_by_role("button", name="Character 11").click()
+    pressed = thumbs.locator('.pad-thumb[aria-pressed="true"]')
+    expect(pressed).to_have_accessible_name("Character 11")
+    expect(thumbs.locator(".pad-thumb").last).to_have_accessible_name("Character 12")
 
 
 def test_pasted_sentences_are_checked_then_approved(page: Page, server: Server) -> None:

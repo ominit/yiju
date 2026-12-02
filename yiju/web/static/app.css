@@ -3873,6 +3873,19 @@ main.study:has(.card.has-pad) :is(.reveal, .ratings) {
     font-size: clamp(28px, calc((100cqi - 112px) / 10), 40px);
   }
 
+  .card.kind-sentence:not(.has-pad, .revealed) .headword.sentence .hanzi {
+    padding-inline: calc(0.6em * var(--tail, 0) + 0.1em);
+    font-size: min(
+      96px,
+      max(100cqi / 8.4, 100cqi / (var(--length) + 1.2 * var(--tail, 0) + 0.2))
+    );
+    text-wrap: balance;
+  }
+
+  .card.kind-sentence:not(.has-pad, .revealed) .headword.sentence.long .hanzi {
+    font-size: calc(100cqi / 9.4);
+  }
+
   .say-anchor .say {
     width: 44px;
     height: 44px;

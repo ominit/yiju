@@ -476,6 +476,7 @@ function renderCard(card) {
     "--length",
     [...card.text.replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu, "")].length,
   );
+  headword.style.setProperty("--tail", Math.min(1, tail));
   face.append(headword);
   if (writing) {
     face.append(
@@ -1483,7 +1484,7 @@ class Pad {
       const position = indices.indexOf(this.index);
       const end = Math.min(
         indices.length,
-        Math.max(position + 1, capacity - 1),
+        Math.max(position + 2, capacity - 1),
       );
       shown = indices.slice(end - (capacity - 1), end);
       hidden = indices.length - shown.length;
